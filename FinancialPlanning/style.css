@@ -672,3 +672,58 @@ textarea.form-input { resize: vertical; }
 
 .sr-pos { background: #dcfce7; color: #166534; }
 .sr-neg { background: #fee2e2; color: #991b1b; }
+
+/* ── LIFE TODAY MARKER ── */
+.life-today {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: linear-gradient(135deg, #eef2ff, #f0fdf4);
+  border-radius: 10px;
+  margin-bottom: 20px;
+  border: 1px solid #c7d2fe;
+}
+
+.life-today-dot {
+  width: 12px; height: 12px;
+  border-radius: 50%;
+  background: #6366f1;
+  box-shadow: 0 0 0 4px rgba(99,102,241,0.2);
+  flex-shrink: 0;
+}
+
+.life-today-label { font-weight: 700; font-size: 14px; color: #4338ca; flex: 1; }
+.life-today-patrimony { font-size: 13px; font-weight: 600; color: var(--text-muted); }
+
+/* ── MILESTONE CARDS ── */
+.milestone-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.milestone-card {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  padding: 16px;
+  border-radius: 10px;
+  border-left: 4px solid var(--border);
+  background: var(--bg);
+}
+
+.milestone-card.emergency  { border-left-color: #f59e0b; background: #fffbeb; }
+.milestone-card.if         { border-left-color: #10b981; background: #f0fdf4; }
+.milestone-card.retirement { border-left-color: #6366f1; background: #eef2ff; }
+
+.milestone-icon { font-size: 24px; flex-shrink: 0; margin-top: 2px; }
+.milestone-body { display: flex; flex-direction: column; gap: 4px; }
+.milestone-label { font-size: 15px; font-weight: 700; }
+.milestone-date  { font-size: 13px; color: var(--text-muted); }
+.milestone-sub   { font-size: 12px; color: var(--text-muted); font-style: italic; }
+.milestone-patrimony { font-size: 13px; color: var(--text); margin-top: 2px; }
+.milestone-income    { font-size: 13px; color: var(--text); }
+
+/* ── PROJ CONFIG (updated — remove old horizon select, wider layout) ── */
+.proj-config { flex-wrap: wrap; }

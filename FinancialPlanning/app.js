@@ -664,7 +664,14 @@ function buildLineChart() {
 
 // ── TIMELINE / FINANCIAL PLANNING ────────────────────────
 const PROJ_KEY = 'finplan_proj';
-let projConfig = { returnRate: 0.8, contribution: -1, horizon: 60 };
+let projConfig = {
+  returnRate: 0.8,
+  horizon: 240,
+  incomeGrowth: 5,
+  expenseInflation: 4,
+  currentAge: 30,
+  retirementAge: 65,
+};
 
 function loadProjConfig() {
   try {
@@ -707,16 +714,91 @@ function calcDiagnosis() {
 }
 
 function calcProjection(d) {
-  const r   = projConfig.returnRate / 100;
-  const pmt = projConfig.contribution >= 0 ? projConfig.contribution : Math.max(0, d.avgSavings);
-  const n   = projConfig.horizon;
-  const values = [];
-  let bal = d.balance;
-  for (let i = 0; i <= n; i++) {
-    values.push(Math.round(bal * 100) / 100);
-    bal = bal * (1 + r) + pmt;
+  const r = projConfig.returnRate / 100;
+  const incomeGrowthMonthly  = Math.pow(1 + projConfig.incomeGrowth     / 100, 1 / 12) - 1;
+  const inflationMonthly     = Math.pow(1 + projConfig.expenseInflation  / 100, 1 / 12) - 1;
+  const n = projConfig.horizon;
+
+  const patrimonyValues = [d.balance];
+  const incomeValues    = [d.avgIncome];
+  const expenseValues   = [d.avgExpenses];
+
+  let bal      = d.balance;
+  let income   = d.avgIncome;
+  let expenses = d.avgExpenses;
+
+  for (let i = 1; i <= n; i++) {
+    income   *= (1 + incomeGrowthMonthly);
+    expenses *= (1 + inflationMonthly);
+    const savings = income - expenses;
+    bal = bal * (1 + r) + savings;
+    patrimonyValues.push(Math.round(bal * 100) / 100);
+    incomeValues.push(Math.round(income * 100) / 100);
+    expenseValues.push(Math.round(expenses * 100) / 100);
   }
-  return { values, pmt };
+
+  return { patrimonyValues, incomeValues, expenseValues };
+}
+
+function calcMilestones(d, patrimonyValues) {
+  const now = new Date();
+  const milestones = [];
+
+  if (d.emergencyTarget > 0 && d.balance < d.emergencyTarget) {
+    const idx = patrimonyValues.findIndex(v => v >= d.emergencyTarget);
+    if (idx > 0) {
+      milestones.push({
+        type: 'emergency', icon: '🛡️',
+        label: 'Reserva de Emergência completa',
+        monthsFromNow: idx,
+        date: new Date(now.getFullYear(), now.getMonth() + idx, 1),
+        patrimony: patrimonyValues[idx],
+      });
+    }
+  }
+
+  if (d.ifTarget > 0) {
+    const idx = patrimonyValues.findIndex(v => v >= d.ifTarget);
+    if (idx > 0) {
+      const ifDate = new Date(now.getFullYear(), now.getMonth() + idx, 1);
+      const ageAtIF = projConfig.currentAge > 0
+        ? (projConfig.currentAge + idx / 12).toFixed(1)
+        : null;
+      milestones.push({
+        type: 'if', icon: '🏁',
+        label: 'Independência Financeira',
+        monthsFromNow: idx,
+        date: ifDate,
+        patrimony: patrimonyValues[idx],
+        sub: ageAtIF ? `aos ${ageAtIF} anos de idade` : null,
+        monthlyIncome: Math.round(d.ifTarget * 0.04 / 12),
+      });
+    }
+  }
+
+  if (projConfig.currentAge > 0 && projConfig.retirementAge > projConfig.currentAge) {
+    const monthsTo = Math.round((projConfig.retirementAge - projConfig.currentAge) * 12);
+    const pat = monthsTo < patrimonyValues.length ? patrimonyValues[monthsTo] : null;
+    const monthlyIncome = pat ? Math.round(pat * 0.04 / 12) : null;
+    milestones.push({
+      type: 'retirement', icon: '🌅',
+      label: `Aposentadoria aos ${projConfig.retirementAge} anos`,
+      monthsFromNow: monthsTo,
+      date: new Date(now.getFullYear(), now.getMonth() + monthsTo, 1),
+      patrimony: pat,
+      monthlyIncome,
+    });
+  }
+
+  return milestones.sort((a, b) => a.monthsFromNow - b.monthsFromNow);
+}
+
+function timeFromNow(months) {
+  if (months <= 0) return 'este mês';
+  if (months < 12) return `${months} ${months === 1 ? 'mês' : 'meses'}`;
+  const y = Math.floor(months / 12);
+  const m = months % 12;
+  return m === 0 ? `${y} ${y === 1 ? 'ano' : 'anos'}` : `${y}a ${m}m`;
 }
 
 function projLabels(horizon) {
@@ -732,19 +814,27 @@ function projLabels(horizon) {
 function renderTimeline() {
   loadProjConfig();
   const d = calcDiagnosis();
-  const { values: projValues, pmt } = calcProjection(d);
+  const { patrimonyValues, incomeValues, expenseValues } = calcProjection(d);
+  const milestones = calcMilestones(d, patrimonyValues);
 
   const savingsClass = d.savingsRate >= 20 ? 'positive' : d.savingsRate >= 10 ? 'warn-text' : 'negative';
   const emergClass   = d.emergencyMonths >= 6 ? 'positive' : d.emergencyMonths >= 3 ? 'warn-text' : 'negative';
+  const annualRate   = ((Math.pow(1 + projConfig.returnRate / 100, 12) - 1) * 100).toFixed(1);
 
-  const ifMonthIdx = d.ifTarget > 0 ? projValues.findIndex(v => v >= d.ifTarget) : -1;
-  const ifHint = d.ifTarget <= 0 ? '' :
-    ifMonthIdx < 0
-      ? `<span class="proj-hint">Meta IF fora do horizonte selecionado</span>`
-      : `<span class="proj-hint positive">🎯 Meta IF atingida em ~${ifMonthIdx} meses</span>`;
-
-  const annualRate = ((Math.pow(1 + projConfig.returnRate / 100, 12) - 1) * 100).toFixed(1);
-  const contribDisplay = projConfig.contribution >= 0 ? projConfig.contribution : pmt.toFixed(0);
+  const milestoneCards = milestones.map(m => {
+    const dateStr = m.date.toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' });
+    return `
+      <div class="milestone-card ${m.type}">
+        <div class="milestone-icon">${m.icon}</div>
+        <div class="milestone-body">
+          <div class="milestone-label">${m.label}</div>
+          <div class="milestone-date">${dateStr} · <strong>em ${timeFromNow(m.monthsFromNow)}</strong></div>
+          ${m.sub ? `<div class="milestone-sub">${m.sub}</div>` : ''}
+          ${m.patrimony != null ? `<div class="milestone-patrimony">Patrimônio: <strong>${fmt(m.patrimony)}</strong></div>` : ''}
+          ${m.monthlyIncome ? `<div class="milestone-income">Renda passiva (~4%/a): <strong class="positive">${fmt(m.monthlyIncome)}/mês</strong></div>` : ''}
+        </div>
+      </div>`;
+  }).join('');
 
   document.getElementById('page-timeline').innerHTML = `
     <div class="page-header"><h1>Planejamento Financeiro</h1></div>
@@ -786,7 +876,19 @@ function renderTimeline() {
     </div>
 
     <div class="card">
-      <div class="card-title">Projeção de Patrimônio · Juros Compostos</div>
+      <div class="card-title">Linha da Vida · Marcos Futuros</div>
+      <div class="life-today">
+        <span class="life-today-dot"></span>
+        <span class="life-today-label">HOJE · ${new Date().toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}</span>
+        <span class="life-today-patrimony">Patrimônio: ${fmt(d.balance)}</span>
+      </div>
+      ${milestones.length
+        ? `<div class="milestone-list">${milestoneCards}</div>`
+        : `<p class="empty-state">Adicione transações para ver os marcos futuros.</p>`}
+    </div>
+
+    <div class="card">
+      <div class="card-title">Configuração da Projeção</div>
       <div class="proj-config">
         <div class="proj-field">
           <label>Retorno a.m. (%)</label>
@@ -794,27 +896,42 @@ function renderTimeline() {
           <span class="proj-field-hint" id="proj-annual-hint">≈ ${annualRate}% a.a.</span>
         </div>
         <div class="proj-field">
-          <label>Aporte mensal (R$)</label>
-          <input type="number" id="proj-contrib" value="${contribDisplay}" min="0" step="100" class="form-input" oninput="updateProj()">
-          <span class="proj-field-hint">média atual: ${fmt(Math.max(0, d.avgSavings))}</span>
+          <label>Crescimento de renda a.a. (%)</label>
+          <input type="number" id="proj-income-growth" value="${projConfig.incomeGrowth}" min="0" max="30" step="0.5" class="form-input" oninput="updateProj()">
+          <span class="proj-field-hint">ex: aumento salarial anual</span>
         </div>
         <div class="proj-field">
-          <label>Horizonte</label>
-          <select id="proj-horizon" class="form-input" onchange="updateProj()">
-            ${[[12,'1 ano'],[24,'2 anos'],[36,'3 anos'],[60,'5 anos'],[120,'10 anos'],[240,'20 anos']]
-              .map(([v, l]) => `<option value="${v}" ${v === projConfig.horizon ? 'selected' : ''}>${l}</option>`).join('')}
-          </select>
+          <label>Inflação de gastos a.a. (%)</label>
+          <input type="number" id="proj-inflation" value="${projConfig.expenseInflation}" min="0" max="30" step="0.5" class="form-input" oninput="updateProj()">
+          <span class="proj-field-hint">ex: IPCA ≈ 4%</span>
         </div>
-        ${ifHint}
+        <div class="proj-field">
+          <label>Idade atual</label>
+          <input type="number" id="proj-age" value="${projConfig.currentAge}" min="1" max="99" step="1" class="form-input" oninput="updateProj()">
+        </div>
+        <div class="proj-field">
+          <label>Aposentadoria (idade)</label>
+          <input type="number" id="proj-ret-age" value="${projConfig.retirementAge}" min="1" max="99" step="1" class="form-input" oninput="updateProj()">
+        </div>
       </div>
-      <div class="chart-container" style="height:320px"><canvas id="chart-proj"></canvas></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Projeção de Patrimônio</div>
+      <div class="chart-container" style="height:300px"><canvas id="chart-proj"></canvas></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Projeção de Receita vs Gastos</div>
+      <div class="chart-container" style="height:260px"><canvas id="chart-flow"></canvas></div>
     </div>
 
     <div class="section-label">Histórico por Mês</div>
     ${buildHistoryHtml()}
   `;
 
-  buildProjectionChart(projValues, d);
+  buildProjectionChart(patrimonyValues, incomeValues, expenseValues, d);
+  buildFlowChart(incomeValues, expenseValues);
 }
 
 function buildHistoryHtml() {
@@ -867,17 +984,22 @@ function buildHistoryHtml() {
   }).join('') + '</div>';
 }
 
-function buildProjectionChart(projValues, d) {
+function buildProjectionChart(patrimonyValues, incomeValues, expenseValues, d) {
   if (charts.proj) { charts.proj.destroy(); delete charts.proj; }
   const canvas = document.getElementById('chart-proj');
   if (!canvas) return;
 
-  const n      = projValues.length;
+  const n      = patrimonyValues.length;
   const labels = projLabels(projConfig.horizon);
+
+  // Retirement vertical line index
+  const retMonths = projConfig.currentAge > 0 && projConfig.retirementAge > projConfig.currentAge
+    ? Math.round((projConfig.retirementAge - projConfig.currentAge) * 12)
+    : -1;
 
   const datasets = [{
     label: 'Patrimônio Projetado',
-    data: projValues,
+    data: patrimonyValues,
     borderColor: '#6366f1',
     backgroundColor: 'rgba(99,102,241,0.07)',
     fill: true,
@@ -887,29 +1009,17 @@ function buildProjectionChart(projValues, d) {
     borderWidth: 2,
   }];
 
-  if (d.emergencyTarget > 0) {
-    datasets.push({
-      label: 'Reserva de Emergência (6m)',
-      data: Array(n).fill(d.emergencyTarget),
-      borderColor: '#f59e0b',
-      borderDash: [5, 4],
-      borderWidth: 1.5,
-      pointRadius: 0,
-      fill: false,
-    });
-  }
+  if (d.emergencyTarget > 0) datasets.push({
+    label: 'Reserva de Emergência (6m)',
+    data: Array(n).fill(d.emergencyTarget),
+    borderColor: '#f59e0b', borderDash: [5, 4], borderWidth: 1.5, pointRadius: 0, fill: false,
+  });
 
-  if (d.ifTarget > 0) {
-    datasets.push({
-      label: 'Meta IF (25× despesas anuais)',
-      data: Array(n).fill(d.ifTarget),
-      borderColor: '#ef4444',
-      borderDash: [7, 4],
-      borderWidth: 1.5,
-      pointRadius: 0,
-      fill: false,
-    });
-  }
+  if (d.ifTarget > 0) datasets.push({
+    label: 'Meta IF (25× despesas anuais)',
+    data: Array(n).fill(d.ifTarget),
+    borderColor: '#ef4444', borderDash: [7, 4], borderWidth: 1.5, pointRadius: 0, fill: false,
+  });
 
   charts.proj = new Chart(canvas, {
     type: 'line',
@@ -930,33 +1040,105 @@ function buildProjectionChart(projValues, d) {
   });
 }
 
-function updateProj() {
-  const rate    = parseFloat(document.getElementById('proj-rate')?.value);
-  const contrib = parseFloat(document.getElementById('proj-contrib')?.value);
-  const horizon = parseInt(document.getElementById('proj-horizon')?.value);
-  if (isNaN(rate) || isNaN(contrib) || isNaN(horizon)) return;
+function buildFlowChart(incomeValues, expenseValues) {
+  if (charts.flow) { charts.flow.destroy(); delete charts.flow; }
+  const canvas = document.getElementById('chart-flow');
+  if (!canvas) return;
 
-  projConfig = { returnRate: rate, contribution: contrib, horizon };
-  saveProjConfig();
-
-  const d = calcDiagnosis();
-  const { values } = calcProjection(d);
-
-  // Update annual rate hint without re-rendering
-  const annualHint = document.getElementById('proj-annual-hint');
-  if (annualHint)
-    annualHint.textContent = `≈ ${((Math.pow(1 + rate / 100, 12) - 1) * 100).toFixed(1)}% a.a.`;
-
-  // Update IF hint
-  const ifMonthIdx = d.ifTarget > 0 ? values.findIndex(v => v >= d.ifTarget) : -1;
-  const hint = document.querySelector('.proj-hint');
-  if (hint) {
-    if (d.ifTarget <= 0) { hint.textContent = ''; }
-    else if (ifMonthIdx < 0) { hint.className = 'proj-hint'; hint.textContent = 'Meta IF fora do horizonte selecionado'; }
-    else { hint.className = 'proj-hint positive'; hint.textContent = `🎯 Meta IF atingida em ~${ifMonthIdx} meses`; }
+  if (!incomeValues.some(v => v > 0)) {
+    canvas.parentElement.innerHTML = '<p class="empty-state centered">Adicione transações para ver a projeção de fluxo.</p>';
+    return;
   }
 
-  buildProjectionChart(values, d);
+  // Sample every 3 months to keep chart readable
+  const step = Math.max(1, Math.floor(projConfig.horizon / 60));
+  const labels = [], income = [], expenses = [], savings = [];
+  const allLabels = projLabels(projConfig.horizon);
+
+  for (let i = 0; i < incomeValues.length; i += step) {
+    labels.push(allLabels[i]);
+    income.push(incomeValues[i]);
+    expenses.push(expenseValues[i]);
+    savings.push(Math.max(0, incomeValues[i] - expenseValues[i]));
+  }
+
+  charts.flow = new Chart(canvas, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'Receita Projetada',
+          data: income,
+          borderColor: '#10b981',
+          backgroundColor: 'rgba(16,185,129,0.08)',
+          fill: true, tension: 0.4, pointRadius: 0, borderWidth: 2,
+        },
+        {
+          label: 'Gastos Projetados',
+          data: expenses,
+          borderColor: '#ef4444',
+          backgroundColor: 'rgba(239,68,68,0.08)',
+          fill: true, tension: 0.4, pointRadius: 0, borderWidth: 2,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        tooltip: { callbacks: { label: ctx => ` ${ctx.dataset.label}: ${fmt(ctx.parsed.y)}/mês` } },
+        legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 12 } } },
+      },
+      scales: {
+        x: { ticks: { maxTicksLimit: 12 } },
+        y: { ticks: { callback: v => fmt(v) } },
+      },
+    },
+  });
+}
+
+function updateProj() {
+  const rate        = parseFloat(document.getElementById('proj-rate')?.value);
+  const incomeGrow  = parseFloat(document.getElementById('proj-income-growth')?.value);
+  const inflation   = parseFloat(document.getElementById('proj-inflation')?.value);
+  const age         = parseInt(document.getElementById('proj-age')?.value);
+  const retAge      = parseInt(document.getElementById('proj-ret-age')?.value);
+
+  if ([rate, incomeGrow, inflation, age, retAge].some(isNaN)) return;
+
+  projConfig = { returnRate: rate, incomeGrowth: incomeGrow, expenseInflation: inflation, currentAge: age, retirementAge: retAge, horizon: projConfig.horizon };
+  saveProjConfig();
+
+  const annualHint = document.getElementById('proj-annual-hint');
+  if (annualHint) annualHint.textContent = `≈ ${((Math.pow(1 + rate / 100, 12) - 1) * 100).toFixed(1)}% a.a.`;
+
+  const d = calcDiagnosis();
+  const { patrimonyValues, incomeValues, expenseValues } = calcProjection(d);
+  const milestones = calcMilestones(d, patrimonyValues);
+
+  // Rebuild milestone cards without full page re-render
+  const list = document.querySelector('.milestone-list');
+  if (list) {
+    list.innerHTML = milestones.map(m => {
+      const dateStr = m.date.toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' });
+      return `
+        <div class="milestone-card ${m.type}">
+          <div class="milestone-icon">${m.icon}</div>
+          <div class="milestone-body">
+            <div class="milestone-label">${m.label}</div>
+            <div class="milestone-date">${dateStr} · <strong>em ${timeFromNow(m.monthsFromNow)}</strong></div>
+            ${m.sub ? `<div class="milestone-sub">${m.sub}</div>` : ''}
+            ${m.patrimony != null ? `<div class="milestone-patrimony">Patrimônio: <strong>${fmt(m.patrimony)}</strong></div>` : ''}
+            ${m.monthlyIncome ? `<div class="milestone-income">Renda passiva (~4%/a): <strong class="positive">${fmt(m.monthlyIncome)}/mês</strong></div>` : ''}
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  buildProjectionChart(patrimonyValues, incomeValues, expenseValues, d);
+  buildFlowChart(incomeValues, expenseValues);
 }
 
 // ── INIT ─────────────────────────────────────────────────
