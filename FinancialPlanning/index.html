@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FinPlan — Planejamento Financeiro</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="logo">
+          <span class="logo-icon">💰</span>
+          <span class="logo-text">FinPlan</span>
+        </div>
+      </div>
+      <nav class="sidebar-nav">
+        <a href="#" class="nav-item active" data-page="dashboard">
+          <span class="nav-icon">📊</span><span>Dashboard</span>
+        </a>
+        <a href="#" class="nav-item" data-page="transactions">
+          <span class="nav-icon">💳</span><span>Transações</span>
+        </a>
+        <a href="#" class="nav-item" data-page="budget">
+          <span class="nav-icon">📋</span><span>Orçamento</span>
+        </a>
+        <a href="#" class="nav-item" data-page="goals">
+          <span class="nav-icon">🎯</span><span>Metas</span>
+        </a>
+        <a href="#" class="nav-item" data-page="reports">
+          <span class="nav-icon">📈</span><span>Relatórios</span>
+        </a>
+        <a href="#" class="nav-item" data-page="timeline">
+          <span class="nav-icon">🗓️</span><span>Linha do Tempo</span>
+        </a>
+      </nav>
+    </aside>
+
+    <main class="main">
+      <div id="page-dashboard" class="page active"></div>
+      <div id="page-transactions" class="page"></div>
+      <div id="page-budget" class="page"></div>
+      <div id="page-goals" class="page"></div>
+      <div id="page-reports" class="page"></div>
+      <div id="page-timeline" class="page"></div>
+    </main>
+  </div>
+
+  <div id="modal" class="modal-overlay hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modal-title"></h3>
+        <button class="modal-close" onclick="closeModal()">✕</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
