@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jogo de Adivinhar</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, #1a1a2e, #16213e, #0f3460);
+      font-family: 'Segoe UI', sans-serif;
+      color: white;
+    }
+
+    .card {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(10px);
+      border-radius: 24px;
+      padding: 48px 40px;
+      width: 100%;
+      max-width: 420px;
+      text-align: center;
+      box-shadow: 0 25px 50px rgba(0, 0, 0, 0.4);
+    }
+
+    h1 {
+      font-size: 1.8rem;
+      margin-bottom: 8px;
+      background: linear-gradient(90deg, #e96fff, #79b8ff);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .subtitle {
+      color: rgba(255, 255, 255, 0.5);
+      font-size: 0.9rem;
+      margin-bottom: 32px;
+    }
+
+    .tentativas-bar {
+      display: flex;
+      justify-content: center;
+      gap: 6px;
+      margin-bottom: 32px;
+    }
+
+    .bolinha {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.2);
+      transition: background 0.3s;
+    }
+
+    .bolinha.usada {
+      background: #e96fff;
+    }
+
+    .bolinha.correta {
+      background: #4ade80;
+    }
+
+    input[type="number"] {
+      width: 100%;
+      padding: 16px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(255, 255, 255, 0.08);
+      color: white;
+      font-size: 1.2rem;
+      text-align: center;
+      outline: none;
+      transition: border 0.3s;
+      margin-bottom: 16px;
+      -moz-appearance: textfield;
+    }
+
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+    }
+
+    input[type="number"]:focus {
+      border-color: #e96fff;
+    }
+
+    button {
+      width: 100%;
+      padding: 16px;
+      border-radius: 12px;
+      border: none;
+      background: linear-gradient(90deg, #e96fff, #79b8ff);
+      color: white;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.1s;
+    }
+
+    button:hover {
+      opacity: 0.9;
+    }
+
+    button:active {
+      transform: scale(0.98);
+    }
+
+    .mensagem {
+      margin-top: 24px;
+      min-height: 60px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .emoji {
+      font-size: 2rem;
+    }
+
+    .texto {
+      font-size: 1rem;
+      color: rgba(255, 255, 255, 0.8);
+    }
+
+    .texto.alto { color: #f87171; }
+    .texto.baixo { color: #60a5fa; }
+    .texto.acertou { color: #4ade80; font-size: 1.1rem; font-weight: 600; }
+    .texto.perdeu { color: #f87171; font-size: 1.1rem; font-weight: 600; }
+
+    .btn-jogar-novamente {
+      margin-top: 16px;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+
+    .shake {
+      animation: shake 0.4s ease;
+    }
+
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-8px); }
+      75% { transform: translateX(8px); }
+    }
+  </style>
+</head>
+<body>
+  <div class="card" id="card">
+    <h1>🎯 Adivinhe o Número</h1>
+    <p class="subtitle">Um número entre 1 e 100 — você tem 10 tentativas</p>
+
+    <div class="tentativas-bar" id="tentativas-bar"></div>
+
+    <input type="number" id="input" placeholder="Digite um número..." min="1" max="100" />
+    <button id="btn" onclick="adivinhar()">Adivinhar</button>
+
+    <div class="mensagem" id="mensagem"></div>
+  </div>
+
+  <script>
+    let numeroSecreto = Math.floor(Math.random() * 100) + 1;
+    let tentativas = 0;
+    const maxTentativas = 10;
+    let jogoAtivo = true;
+
+    const input = document.getElementById('input');
+    const mensagem = document.getElementById('mensagem');
+    const bar = document.getElementById('tentativas-bar');
+    const card = document.getElementById('card');
+
+    function inicializarBar() {
+      bar.innerHTML = '';
+      for (let i = 0; i < maxTentativas; i++) {
+        const b = document.createElement('div');
+        b.classList.add('bolinha');
+        b.id = `bolinha-${i}`;
+        bar.appendChild(b);
+      }
+    }
+
+    function adivinhar() {
+      if (!jogoAtivo) return;
+
+      const chute = parseInt(input.value);
+
+      if (isNaN(chute) || chute < 1 || chute > 100) {
+        mostrarMensagem('⚠️', 'Digite um número entre 1 e 100!', '');
+        card.classList.add('shake');
+        setTimeout(() => card.classList.remove('shake'), 400);
+        return;
+      }
+
+      tentativas++;
+      document.getElementById(`bolinha-${tentativas - 1}`).classList.add('usada');
+      input.value = '';
+
+      const restantes = maxTentativas - tentativas;
+
+      if (chute === numeroSecreto) {
+        document.getElementById(`bolinha-${tentativas - 1}`).classList.remove('usada');
+        document.getElementById(`bolinha-${tentativas - 1}`).classList.add('correta');
+        jogoAtivo = false;
+        mostrarMensagem('🎉', `Você acertou em ${tentativas} tentativa${tentativas > 1 ? 's' : ''}!`, 'acertou');
+        mostrarBotaoNovamente();
+        input.disabled = true;
+        document.getElementById('btn').disabled = true;
+      } else if (tentativas >= maxTentativas) {
+        jogoAtivo = false;
+        mostrarMensagem('😢', `Fim de jogo! O número era ${numeroSecreto}.`, 'perdeu');
+        mostrarBotaoNovamente();
+        input.disabled = true;
+        document.getElementById('btn').disabled = true;
+      } else if (chute < numeroSecreto) {
+        mostrarMensagem('⬆️', `Muito baixo! ${restantes} tentativa${restantes > 1 ? 's' : ''} restante${restantes > 1 ? 's' : ''}.`, 'baixo');
+      } else {
+        mostrarMensagem('⬇️', `Muito alto! ${restantes} tentativa${restantes > 1 ? 's' : ''} restante${restantes > 1 ? 's' : ''}.`, 'alto');
+      }
+    }
+
+    function mostrarMensagem(emoji, texto, classe) {
+      mensagem.innerHTML = `
+        <span class="emoji">${emoji}</span>
+        <span class="texto ${classe}">${texto}</span>
+      `;
+    }
+
+    function mostrarBotaoNovamente() {
+      const btn = document.createElement('button');
+      btn.textContent = '🔄 Jogar Novamente';
+      btn.classList.add('btn-jogar-novamente');
+      btn.onclick = reiniciar;
+      mensagem.appendChild(btn);
+    }
+
+    function reiniciar() {
+      numeroSecreto = Math.floor(Math.random() * 100) + 1;
+      tentativas = 0;
+      jogoAtivo = true;
+      input.disabled = false;
+      input.value = '';
+      document.getElementById('btn').disabled = false;
+      mensagem.innerHTML = '';
+      inicializarBar();
+    }
+
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter') adivinhar();
+    });
+
+    inicializarBar();
+  </script>
+</body>
+</html>
