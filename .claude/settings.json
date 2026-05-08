@@ -1,7 +1,24 @@
 {
   "permissions": {
     "allow": [
-      "Read(//c/Users/igor.chede/.claude/**)"
+      "Read(//c/Users/igor.chede/.claude/**)",
+      "Bash(git *)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd C:\\Users\\igor.chede\\Desktop\\Antigravity && git add . && git commit -m \"auto checkpoint\" && git push",
+            "shell": "powershell",
+            "statusMessage": "Salvando checkpoint...",
+            "async": true
+          }
+        ]
+      }
     ]
   }
 }
