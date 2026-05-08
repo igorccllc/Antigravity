@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Analisador de Carteira XP</title>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f0f2f5; color: #1a1a1a; min-height: 100vh; }
+    .container { max-width: 980px; margin: 0 auto; padding: 48px 24px; }
+    header { margin-bottom: 40px; }
+    header h1 { font-size: 26px; font-weight: 700; }
+    header p  { color: #666; margin-top: 6px; font-size: 15px; }
+
+    /* Upload */
+    .upload-zone { border: 2px dashed #d1d5db; border-radius: 16px; padding: 64px 40px; text-align: center; cursor: pointer; transition: border-color 0.2s, background 0.2s; background: white; }
+    .upload-zone:hover, .upload-zone.drag-over { border-color: #2563eb; background: #eff6ff; }
+    .upload-icon  { font-size: 52px; display: block; margin-bottom: 14px; }
+    .upload-title { font-size: 17px; font-weight: 600; margin-bottom: 6px; }
+    .upload-hint  { color: #9ca3af; font-size: 14px; }
+    #file-input   { display: none; }
+
+    .error-box { background: #fef2f2; border: 1px solid #fca5a5; border-radius: 10px; padding: 14px 18px; color: #dc2626; margin-top: 20px; font-size: 14px; display: none; }
+
+    /* Section wrapper */
+    .section { margin-top: 44px; display: none; }
+
+    /* Cards */
+    .cards-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 22px; }
+    .card { background: white; border-radius: 12px; padding: 18px 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+    .card-label { font-size: 11px; color: #9ca3af; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
+    .card-value { font-size: 20px; font-weight: 700; margin-top: 6px; color: #111; }
+    .card-sub   { font-size: 12px; color: #6b7280; margin-top: 4px; }
+
+    /* Save banner */
+    .save-banner { display: flex; align-items: center; gap: 12px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 10px; padding: 12px 18px; margin-bottom: 22px; flex-wrap: wrap; }
+    .save-banner-text { font-size: 14px; color: #1d4ed8; }
+    .save-banner-month-wrap { display: flex; align-items: center; gap: 8px; flex: 1; }
+    .save-banner-month-label { font-size: 13px; color: #1d4ed8; font-weight: 500; }
+    .doc-month-selects { display: flex; gap: 6px; }
+    .doc-month-selects select { border: 1px solid #93c5fd; border-radius: 8px; padding: 5px 10px; font-size: 13px; color: #1e40af; background: white; cursor: pointer; }
+    .doc-month-selects select:focus { outline: none; border-color: #2563eb; }
+    .btn { padding: 7px 16px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; border: none; transition: opacity 0.15s; }
+    .btn:hover { opacity: 0.85; }
+    .btn-primary { background: #2563eb; color: white; }
+    .btn-ghost   { background: transparent; color: #6b7280; border: 1px solid #d1d5db; }
+    .save-confirm { font-size: 13px; color: #16a34a; font-weight: 600; display: none; }
+
+    /* Filter */
+    .filter-section { display: flex; align-items: center; gap: 12px; background: white; border-radius: 10px; padding: 14px 20px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); flex-wrap: wrap; }
+    .filter-label { font-size: 14px; font-weight: 500; color: #374151; }
+    #month-input { border: 1px solid #d1d5db; border-radius: 8px; padding: 6px 10px; font-size: 14px; color: #374151; cursor: pointer; }
+    #month-input:focus { outline: none; border-color: #2563eb; }
+    .filter-hint  { font-size: 12px; color: #9ca3af; }
+    .filter-clear { font-size: 12px; color: #6b7280; cursor: pointer; text-decoration: underline; display: none; }
+
+    /* Section title */
+    .section-title { font-size: 17px; font-weight: 700; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; }
+    .section-title span { font-size: 13px; font-weight: 400; color: #9ca3af; }
+    .file-name { font-size: 13px; color: #9ca3af; }
+
+    /* Table */
+    table { width: 100%; border-collapse: collapse; background: white; border-radius: 14px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.08); margin-bottom: 8px; }
+    thead th { background: #f8fafc; padding: 10px 15px; font-size: 11px; font-weight: 700; color: #9ca3af; text-transform: uppercase; letter-spacing: 0.06em; border-bottom: 1px solid #e5e7eb; text-align: left; white-space: nowrap; }
+    thead th.r { text-align: right; }
+    tbody tr { transition: background 0.12s; }
+    tbody tr:hover { background: #fafafa; }
+    tbody td { padding: 11px 15px; border-bottom: 1px solid #f1f5f9; font-size: 14px; }
+    tbody tr:last-child td { border-bottom: none; }
+
+    /* Row levels */
+    .main-row td { font-weight: 600; }
+    .main-row td.cat-name { display: flex; align-items: center; gap: 10px; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; display: inline-block; }
+    .sub-row td { color: #4b5563; }
+    .sub-row td.cat-name { padding-left: 40px; font-size: 13px; }
+    .group-row td { color: #6b7280; font-size: 13px; }
+    .group-row td.cat-name { padding-left: 68px; }
+    .group-row .bar-fill { opacity: 0.35; }
+
+    .td-value   { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .td-count   { text-align: right; color: #9ca3af; font-size: 13px; width: 42px; }
+    .td-monthly { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; color: #059669; }
+    .td-pct     { text-align: right; color: #6b7280; font-size: 13px; width: 58px; }
+    .td-bar     { width: 110px; padding-right: 14px; }
+    .bar-bg   { background: #e5e7eb; border-radius: 99px; height: 6px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 99px; transition: width 0.5s ease; }
+    .sub-bar  { opacity: 0.5; }
+    .total-row td { font-weight: 700; background: #f8fafc; border-top: 2px solid #e5e7eb; font-size: 15px; }
+
+    /* Colors */
+    .c0{background:#2563eb}.c1{background:#16a34a}.c2{background:#d97706}
+    .c3{background:#9333ea}.c4{background:#ef4444}.c5{background:#0891b2}
+
+    /* Comparison section */
+    .cmp-header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+    .cmp-period { font-size: 14px; color: #6b7280; background: #f3f4f6; padding: 4px 12px; border-radius: 99px; }
+    .cmp-select-wrap { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+    .cmp-select-label { font-size: 13px; color: #6b7280; }
+    #cmp-select { border: 1px solid #d1d5db; border-radius: 8px; padding: 5px 10px; font-size: 13px; color: #374151; cursor: pointer; background: white; }
+    #cmp-select:focus { outline: none; border-color: #2563eb; }
+
+    .delta-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin-bottom: 22px; }
+    .delta-card  { background: white; border-radius: 12px; padding: 18px 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+    .delta-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #9ca3af; margin-bottom: 8px; }
+    .delta-now   { font-size: 18px; font-weight: 700; color: #111; }
+    .delta-prev  { font-size: 12px; color: #9ca3af; margin-top: 2px; }
+    .delta-diff  { font-size: 13px; font-weight: 600; margin-top: 6px; }
+    .pos { color: #16a34a; } .neg { color: #dc2626; } .neutral { color: #6b7280; }
+
+    .cmp-table thead th { background: #f8fafc; }
+    .cmp-table .td-delta { text-align: right; font-weight: 600; white-space: nowrap; font-size: 13px; }
+
+    /* History */
+    .history-list { background: white; border-radius: 14px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); overflow: hidden; }
+    .history-item { display: flex; align-items: center; gap: 16px; padding: 14px 18px; border-bottom: 1px solid #f1f5f9; }
+    .history-item:last-child { border-bottom: none; }
+    .history-item:hover { background: #fafafa; }
+    .hist-date  { font-weight: 700; font-size: 14px; min-width: 70px; }
+    .hist-file  { font-size: 13px; color: #6b7280; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .hist-count { font-size: 13px; color: #9ca3af; min-width: 80px; text-align: right; }
+    .hist-total { font-size: 14px; font-weight: 600; min-width: 140px; text-align: right; }
+    .hist-actions { display: flex; gap: 8px; }
+    .btn-sm { padding: 4px 10px; font-size: 12px; border-radius: 6px; cursor: pointer; border: 1px solid #d1d5db; background: white; color: #374151; font-weight: 500; }
+    .btn-sm:hover { background: #f3f4f6; }
+    .btn-sm.danger:hover { background: #fef2f2; border-color: #fca5a5; color: #dc2626; }
+    .empty-history { padding: 32px; text-align: center; color: #9ca3af; font-size: 14px; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>Analisador de Carteira XP</h1>
+    <p>Carregue sua Posição Consolidada para ver o resumo por categoria.</p>
+  </header>
+
+  <div class="upload-zone" id="upload-zone">
+    <span class="upload-icon">📊</span>
+    <div class="upload-title">Arraste o arquivo Excel aqui</div>
+    <div class="upload-hint">ou clique para selecionar &nbsp;·&nbsp; .xlsx</div>
+    <input type="file" id="file-input" accept=".xlsx,.xls">
+  </div>
+  <div class="error-box" id="error-box"></div>
+
+  <!-- ── Análise atual ──────────────────────────────────────────── -->
+  <div class="section" id="results">
+    <div class="cards-grid" id="summary-cards"></div>
+
+    <div class="save-banner" id="save-banner">
+      <span class="save-banner-text">Mês deste arquivo:</span>
+      <div class="doc-month-selects">
+        <select id="doc-month-sel" onchange="onDocMonthChange()">
+          <option value="">Mês</option>
+          <option value="01">Janeiro</option><option value="02">Fevereiro</option>
+          <option value="03">Março</option><option value="04">Abril</option>
+          <option value="05">Maio</option><option value="06">Junho</option>
+          <option value="07">Julho</option><option value="08">Agosto</option>
+          <option value="09">Setembro</option><option value="10">Outubro</option>
+          <option value="11">Novembro</option><option value="12">Dezembro</option>
+        </select>
+        <select id="doc-year-sel" onchange="onDocMonthChange()"></select>
+      </div>
+      <button class="btn btn-primary" onclick="saveCurrentToHistory()">Salvar no histórico</button>
+      <span class="save-confirm" id="save-confirm">✓ Salvo!</span>
+    </div>
+
+    <div class="filter-section">
+      <span class="filter-label">Filtrar por mês de aplicação:</span>
+      <input type="month" id="month-input">
+      <span class="filter-hint">Mostra coluna com total aplicado no mês selecionado</span>
+      <span class="filter-clear" id="filter-clear" onclick="clearMonth()">Limpar</span>
+    </div>
+
+    <div class="section-title">
+      Valor Líquido por Categoria
+      <span class="file-name" id="file-name"></span>
+    </div>
+    <table>
+      <thead id="table-head"><tr></tr></thead>
+      <tbody id="table-body"></tbody>
+    </table>
+  </div>
+
+  <!-- ── Comparação ─────────────────────────────────────────────── -->
+  <div class="section" id="comparison">
+    <div class="cmp-header">
+      <div class="section-title" style="margin:0">Comparação</div>
+      <span class="cmp-period" id="cmp-period"></span>
+      <div class="cmp-select-wrap">
+        <span class="cmp-select-label">Comparar com:</span>
+        <select id="cmp-select" onchange="onCmpSelectChange()"></select>
+      </div>
+    </div>
+    <div class="delta-cards" id="delta-cards"></div>
+    <table class="cmp-table">
+      <thead id="cmp-head"><tr></tr></thead>
+      <tbody id="cmp-body"></tbody>
+    </table>
+  </div>
+
+  <!-- ── Histórico ──────────────────────────────────────────────── -->
+  <div class="section" id="history-section" style="display:block">
+    <div class="section-title">
+      Histórico
+      <span id="history-count"></span>
+    </div>
+    <div class="history-list" id="history-list"></div>
+  </div>
+</div>
+
+<script>
+  // ── Estado global ──────────────────────────────────────────────────────────
+  let lastRows        = null;
+  let currentCats     = null;
+  let currentFileDate = null; // "DD/MM/YYYY"
+  let currentFilename = null;
+
+  const STORAGE_KEY = 'xp-carteira-historico';
+
+  // ── Eventos ────────────────────────────────────────────────────────────────
+  const zone    = document.getElementById('upload-zone');
+  const input   = document.getElementById('file-input');
+  const monthEl = document.getElementById('month-input');
+
+  zone.addEventListener('click',     () => input.click());
+  zone.addEventListener('dragover',   e => { e.preventDefault(); zone.classList.add('drag-over'); });
+  zone.addEventListener('dragleave',  () => zone.classList.remove('drag-over'));
+  zone.addEventListener('drop', e => {
+    e.preventDefault(); zone.classList.remove('drag-over');
+    if (e.dataTransfer.files[0]) processFile(e.dataTransfer.files[0]);
+  });
+  input.addEventListener('change', e => { if (e.target.files[0]) processFile(e.target.files[0]); });
+  monthEl.addEventListener('change', () => { if (lastRows) analyzeAndRender(); });
+
+  // ── Ficheiro ───────────────────────────────────────────────────────────────
+  function processFile(file) {
+    document.getElementById('error-box').style.display = 'none';
+    currentFilename = file.name;
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        lastRows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: null });
+        currentFileDate = extractFileDate(lastRows);
+        document.getElementById('file-name').textContent = file.name;
+        // Preenche os selects de mês/ano com a data detectada
+        initDocYearSelect();
+        setDocMonthSelects(dateToId(currentFileDate));
+        document.getElementById('save-confirm').style.display = 'none';
+        analyzeAndRender();
+      } catch (err) {
+        showError('Erro ao ler o arquivo: ' + err.message);
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  function analyzeAndRender() {
+    const filterMonth = monthEl.value || null;
+    document.getElementById('filter-clear').style.display = filterMonth ? 'inline' : 'none';
+    try {
+      currentCats = parseCarteira(lastRows, filterMonth);
+      if (!currentCats.length) throw new Error('Não foi possível identificar categorias. Verifique se é uma Posição Consolidada XP.');
+      renderResults(currentCats, filterMonth);
+      renderComparison();
+      renderHistory();
+    } catch (err) {
+      showError(err.message);
+    }
+  }
+
+  function clearMonth() {
+    monthEl.value = '';
+    document.getElementById('filter-clear').style.display = 'none';
+    if (lastRows) analyzeAndRender();
+  }
+
+  function showError(msg) {
+    const box = document.getElementById('error-box');
+    box.textContent = msg; box.style.display = 'block';
+    document.getElementById('results').style.display = 'none';
+    document.getElementById('comparison').style.display = 'none';
+  }
+
+  // ── Helpers gerais ─────────────────────────────────────────────────────────
+  function parseBRL(val) {
+    if (val === null || val === undefined || val === '') return 0;
+    if (typeof val === 'number') return val;
+    const str = String(val);
+    const neg = str.includes('-');
+    const n = parseFloat(str.replace(/R\$\s*/g,'').replace(/\s/g,'').replace(/\./g,'').replace(',','.').replace(/-/g,''));
+    return isNaN(n) ? 0 : (neg ? -n : n);
+  }
+
+  function getAssetGroup(name) {
+    const u = (name || '').toUpperCase();
+    if (u.startsWith('CRA') || u.startsWith('CRI') || u.startsWith('DEB')) return 'Privado';
+    if (u.startsWith('CDB') || u.startsWith('LCI') || u.startsWith('LCA')) return 'Bancário';
+    return null;
+  }
+
+  function matchesMonth(dateStr, filterMonth) {
+    if (!filterMonth || !dateStr || typeof dateStr !== 'string') return false;
+    const p = dateStr.split('/');
+    if (p.length !== 3) return false;
+    return `${p[2]}-${p[1].padStart(2,'0')}` === filterMonth;
+  }
+
+  function fmt(v) {
+    return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
+  }
+
+  function fmtMonthLabel(yyyymm) {
+    if (!yyyymm) return '';
+    const [y, m] = yyyymm.split('-');
+    const names = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+    return `${names[+m - 1]}/${y}`;
+  }
+
+  function extractFileDate(rows) {
+    for (let i = 0; i < Math.min(5, rows.length); i++) {
+      const row = rows[i];
+      if (!row) continue;
+      for (const cell of row) {
+        if (cell && typeof cell === 'string') {
+          const m = cell.match(/(\d{2}\/\d{2}\/\d{4})/);
+          if (m) return m[1];
+        }
+      }
+    }
+    return null;
+  }
+
+  function dateToId(ddmmyyyy) {
+    if (!ddmmyyyy) return null;
+    const [, m, y] = ddmmyyyy.split('/');
+    return `${y}-${m.padStart(2,'0')}`;
+  }
+
+  function dateToLabel(ddmmyyyy) {
+    if (!ddmmyyyy) return '?';
+    return fmtMonthLabel(dateToId(ddmmyyyy));
+  }
+
+  // ── Parser ─────────────────────────────────────────────────────────────────
+  const SKIP_NAMES = new Set(['Aplicação','Data cota','Ativo','Vencimento','Saldo Disponível','Garantia','Total investido']);
+
+  function isSectionHeader(row) {
+    const c = row[0];
+    return c && typeof c === 'string' && c.includes('|') && /^\d/.test(c);
+  }
+
+  function parseCarteira(rows, filterMonth) {
+    const categories = [];
+    let currentMain = null, currentSub = null, valueCol = null, state = 'idle';
+
+    for (const row of rows) {
+      if (!row || row[0] === null || row[0] === undefined) continue;
+
+      if (isSectionHeader(row)) {
+        const [, ...parts] = row[0].split('|');
+        const name = parts.join('|').trim();
+        const isMain = !row[1];
+
+        if (isMain) {
+          currentMain = { name, total: 0, count: 0, monthlyTotal: 0, subcategories: [] };
+          categories.push(currentMain);
+          currentSub = null; state = 'main_header';
+        } else {
+          const hasGroups = row[1] === 'Aplicação';
+          const hasFunds  = row[1] === 'Data cota';
+          currentSub = {
+            name, total: 0, count: 0, monthlyTotal: 0,
+            groups: hasGroups ? { 'Privado': { total:0,count:0,monthlyTotal:0 }, 'Bancário': { total:0,count:0,monthlyTotal:0 } } : null,
+            funds: hasFunds ? [] : null
+          };
+          if (currentMain) currentMain.subcategories.push(currentSub);
+          if      (row[1] === 'Aplicação')  valueCol = 9;
+          else if (row[1] === 'Data cota')  valueCol = 6;
+          else if (row[1] === 'Vencimento') valueCol = 6;
+          else                              valueCol = 9;
+          state = 'collecting';
+        }
+
+      } else if (typeof row[0] === 'string' && row[0] === 'Ativo') {
+        valueCol = 10; currentSub = null; state = 'collecting';
+
+      } else if (state === 'collecting') {
+        const c0 = row[0];
+        if (!c0 || typeof c0 !== 'string' || SKIP_NAMES.has(c0)) continue;
+        const val = parseBRL(row[valueCol]);
+        if (val === 0 || !currentMain) continue;
+
+        currentMain.total += val; currentMain.count += 1;
+
+        if (valueCol === 9) {
+          const monthly = matchesMonth(row[1], filterMonth) ? parseBRL(row[7]) : 0;
+          currentMain.monthlyTotal += monthly;
+          if (currentSub) {
+            currentSub.total += val; currentSub.count += 1; currentSub.monthlyTotal += monthly;
+            if (currentSub.groups) {
+              const g = getAssetGroup(c0);
+              if (g && currentSub.groups[g]) {
+                currentSub.groups[g].total += val; currentSub.groups[g].count += 1; currentSub.groups[g].monthlyTotal += monthly;
+              }
+            }
+          }
+        } else {
+          if (currentSub) {
+            currentSub.total += val; currentSub.count += 1;
+            if (currentSub.funds !== null) {
+              let fund = currentSub.funds.find(f => f.name === c0);
+              if (!fund) { fund = { name: c0, total: 0, count: 0 }; currentSub.funds.push(fund); }
+              fund.total += val; fund.count += 1;
+            }
+          }
+        }
+      }
+    }
+    return categories.filter(c => !c.name.toLowerCase().includes('saldo projetado') && Math.abs(c.total) > 1);
+  }
+
+  // ── Render análise ─────────────────────────────────────────────────────────
+  const COLORS = ['c0','c1','c2','c3','c4','c5'];
+
+  function renderResults(categories, filterMonth) {
+    const grandTotal = categories.reduce((s,c) => s+c.total, 0);
+    const hasMonthly = !!filterMonth;
+    const monthLabel = hasMonthly ? fmtMonthLabel(filterMonth) : '';
+
+    document.getElementById('summary-cards').innerHTML = `
+      <div class="card">
+        <div class="card-label">Patrimônio Total</div>
+        <div class="card-value">${fmt(grandTotal)}</div>
+        <div class="card-sub">${categories.reduce((s,c)=>s+c.count,0)} títulos · ${categories.length} categorias</div>
+      </div>
+      ${categories.map((c,i) => `
+        <div class="card">
+          <div class="card-label"><span class="dot ${COLORS[i%COLORS.length]}" style="vertical-align:middle;margin-right:5px"></span>${c.name}</div>
+          <div class="card-value" style="font-size:17px">${fmt(c.total)}</div>
+          <div class="card-sub">${(c.total/grandTotal*100).toFixed(1)}% · ${c.count} título${c.count!==1?'s':''}</div>
+        </div>`).join('')}`;
+
+    document.querySelector('#table-head tr').innerHTML = `
+      <th>Categoria</th>
+      <th class="r">Qtd.</th>
+      <th class="r">Valor Líquido</th>
+      ${hasMonthly ? `<th class="r">Aplicado ${monthLabel}</th>` : ''}
+      <th class="r">% Carteira</th>
+      <th></th>`;
+
+    const tbody = document.getElementById('table-body');
+    tbody.innerHTML = '';
+    const pct = v => grandTotal > 0 ? v/grandTotal*100 : 0;
+
+    function makeRow(cls, indent, dotColor, name, count, total, monthly, showMonthly) {
+      const tr = document.createElement('tr');
+      tr.className = cls;
+      const w = pct(total).toFixed(2);
+      const isMain = cls === 'main-row';
+      const nameCell = isMain
+        ? `<td class="cat-name"><span class="dot ${dotColor}"></span>${name}</td>`
+        : `<td class="cat-name" style="padding-left:${indent}px">${name}</td>`;
+      const mCell = hasMonthly
+        ? `<td class="td-monthly">${showMonthly ? fmt(monthly) : '—'}</td>` : '';
+      tr.innerHTML = `${nameCell}<td class="td-count">${count}</td><td class="td-value">${fmt(total)}</td>${mCell}<td class="td-pct">${pct(total).toFixed(1)}%</td><td class="td-bar"><div class="bar-bg"><div class="bar-fill ${dotColor}${isMain?'':' sub-bar'}" style="width:${w}%"></div></div></td>`;
+      return tr;
+    }
+
+    categories.forEach((cat, i) => {
+      const color = COLORS[i % COLORS.length];
+      const catHasMonthly = cat.subcategories.some(s => s.groups !== null);
+      tbody.appendChild(makeRow('main-row', 0, color, cat.name, cat.count, cat.total, cat.monthlyTotal, catHasMonthly));
+
+      cat.subcategories.forEach(sub => {
+        tbody.appendChild(makeRow('sub-row', 40, color, sub.name, sub.count, sub.total, sub.monthlyTotal, sub.groups !== null));
+        if (sub.groups) {
+          Object.entries(sub.groups).forEach(([gName, g]) => {
+            if (g.total <= 0) return;
+            tbody.appendChild(makeRow('group-row', 68, color, gName, g.count, g.total, g.monthlyTotal, true));
+          });
+        }
+        if (sub.funds && sub.funds.length > 0) {
+          sub.funds.forEach(fund => tbody.appendChild(makeRow('group-row', 68, color, fund.name, fund.count, fund.total, 0, false)));
+        }
+      });
+    });
+
+    const allMonthly = categories.reduce((s,c) => s+c.monthlyTotal, 0);
+    const tot = document.createElement('tr');
+    tot.className = 'total-row';
+    tot.innerHTML = `<td class="cat-name">Total</td><td class="td-count">${categories.reduce((s,c)=>s+c.count,0)}</td><td class="td-value">${fmt(grandTotal)}</td>${hasMonthly ? `<td class="td-monthly">${fmt(allMonthly)}</td>` : ''}<td class="td-pct">100%</td><td></td>`;
+    tbody.appendChild(tot);
+
+    document.getElementById('results').style.display = 'block';
+  }
+
+  // ── Histórico (localStorage) ────────────────────────────────────────────────
+  function loadHistory() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); }
+    catch { return []; }
+  }
+  function saveHistoryEntries(entries) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+  }
+  function addOrUpdateEntry(snapshot) {
+    const entries = loadHistory();
+    const idx = entries.findIndex(e => e.id === snapshot.id);
+    if (idx >= 0) entries[idx] = snapshot; else entries.push(snapshot);
+    entries.sort((a,b) => a.id < b.id ? -1 : 1);
+    saveHistoryEntries(entries);
+  }
+  function deleteEntry(id) {
+    saveHistoryEntries(loadHistory().filter(e => e.id !== id));
+    renderComparison();
+    renderHistory();
+  }
+
+  function createSnapshot(categories) {
+    const id = getDocMonthId();
+    return {
+      id,
+      date: id ? `01/${id.split('-')[1]}/${id.split('-')[0]}` : currentFileDate,
+      filename: currentFilename,
+      grandTotal: categories.reduce((s,c)=>s+c.total,0),
+      totalCount: categories.reduce((s,c)=>s+c.count,0),
+      categories: categories.map(c => ({
+        name: c.name, total: c.total, count: c.count,
+        subcategories: c.subcategories.map(s => ({
+          name: s.name, total: s.total, count: s.count,
+          groups: s.groups ? Object.fromEntries(Object.entries(s.groups).map(([k,v])=>[k,{total:v.total,count:v.count}])) : null,
+          funds: s.funds ? s.funds.map(f=>({name:f.name,total:f.total,count:f.count})) : null
+        }))
+      })),
+      savedAt: new Date().toISOString()
+    };
+  }
+
+  function initDocYearSelect() {
+    const sel = document.getElementById('doc-year-sel');
+    const currentYear = new Date().getFullYear();
+    sel.innerHTML = '<option value="">Ano</option>';
+    for (let y = currentYear + 1; y >= 2020; y--) {
+      sel.innerHTML += `<option value="${y}">${y}</option>`;
+    }
+  }
+
+  function setDocMonthSelects(yyyymm) {
+    if (!yyyymm) return;
+    const [y, m] = yyyymm.split('-');
+    document.getElementById('doc-month-sel').value = m;
+    document.getElementById('doc-year-sel').value  = y;
+  }
+
+  function getDocMonthId() {
+    const m = document.getElementById('doc-month-sel').value;
+    const y = document.getElementById('doc-year-sel').value;
+    return (m && y) ? `${y}-${m}` : null;
+  }
+
+  function onDocMonthChange() {
+    renderComparison();
+  }
+
+  function saveCurrentToHistory() {
+    if (!currentCats) return;
+    const snap = createSnapshot(currentCats);
+    if (!snap.id) { alert('Defina o mês do arquivo antes de salvar.'); return; }
+    addOrUpdateEntry(snap);
+    const conf = document.getElementById('save-confirm');
+    conf.style.display = 'inline';
+    setTimeout(() => conf.style.display = 'none', 2500);
+    renderComparison();
+    renderHistory();
+  }
+
+  // ── Render save banner ─────────────────────────────────────────────────────
+  function renderSaveBanner() {
+    // Intencionalmente vazia — o campo doc-month-input é gerenciado só no processFile
+  }
+
+  // ── Comparação ────────────────────────────────────────────────────────────
+  let selectedCompareId = null;
+
+  function getDefaultCompareId(entries, currentId) {
+    if (!entries.length) return null;
+    // Prefere mesmo mês do ano anterior
+    if (currentId) {
+      const [y, m] = currentId.split('-');
+      const sameMonthPrevYear = `${+y - 1}-${m}`;
+      if (entries.find(e => e.id === sameMonthPrevYear)) return sameMonthPrevYear;
+    }
+    // Senão, mês imediatamente anterior
+    return [...entries].reverse().find(e => !currentId || e.id < currentId)?.id || null;
+  }
+
+  function onCmpSelectChange() {
+    selectedCompareId = document.getElementById('cmp-select').value || null;
+    renderComparison();
+  }
+
+  function renderComparison() {
+    const section = document.getElementById('comparison');
+    if (!currentCats) { section.style.display = 'none'; return; }
+
+    const entries = loadHistory();
+    const currentId = getDocMonthId();
+
+    // Entradas disponíveis para comparar (excluir o mês atual)
+    const available = entries.filter(e => e.id !== currentId);
+    if (!available.length) { section.style.display = 'none'; return; }
+
+    // Ajustar selectedCompareId se necessário
+    if (!selectedCompareId || !available.find(e => e.id === selectedCompareId)) {
+      selectedCompareId = getDefaultCompareId(available, currentId);
+    }
+
+    const prev = available.find(e => e.id === selectedCompareId) || available[available.length - 1];
+    if (!prev) { section.style.display = 'none'; return; }
+
+    // Popular dropdown
+    const sel = document.getElementById('cmp-select');
+    sel.innerHTML = available.map(e =>
+      `<option value="${e.id}" ${e.id === prev.id ? 'selected' : ''}>${dateToLabel(e.date)}</option>`
+    ).join('');
+
+    const curr = createSnapshot(currentCats);
+    section.style.display = 'block';
+
+    document.getElementById('cmp-period').textContent = `${dateToLabel(prev.date)} → ${dateToLabel(currentFileDate) || 'Atual'}`;
+
+    // Delta cards
+    const dVal   = curr.grandTotal - prev.grandTotal;
+    const dValPct = prev.grandTotal > 0 ? dVal / prev.grandTotal * 100 : 0;
+    const dCount  = curr.totalCount  - prev.totalCount;
+    const sign = v => v > 0 ? '+' : '';
+    const cls  = v => v > 0 ? 'pos' : v < 0 ? 'neg' : 'neutral';
+
+    document.getElementById('delta-cards').innerHTML = `
+      <div class="delta-card">
+        <div class="delta-label">Patrimônio Atual</div>
+        <div class="delta-now">${fmt(curr.grandTotal)}</div>
+        <div class="delta-prev">Anterior: ${fmt(prev.grandTotal)}</div>
+        <div class="delta-diff ${cls(dVal)}">${sign(dVal)}${fmt(dVal)} (${sign(dValPct)}${dValPct.toFixed(1)}%)</div>
+      </div>
+      <div class="delta-card">
+        <div class="delta-label">Qtd. Títulos</div>
+        <div class="delta-now">${curr.totalCount}</div>
+        <div class="delta-prev">Anterior: ${prev.totalCount}</div>
+        <div class="delta-diff ${cls(dCount)}">${sign(dCount)}${dCount} título${Math.abs(dCount)!==1?'s':''}</div>
+      </div>
+    `;
+
+    // Comparison table
+    document.querySelector('#cmp-head tr').innerHTML = `
+      <th>Categoria</th>
+      <th class="r">Qtd. ${dateToLabel(prev.date)}</th>
+      <th class="r">Valor ${dateToLabel(prev.date)}</th>
+      <th class="r">Qtd. Atual</th>
+      <th class="r">Valor Atual</th>
+      <th class="r">Δ Qtd.</th>
+      <th class="r">Δ Valor</th>`;
+
+    const cmpBody = document.getElementById('cmp-body');
+    cmpBody.innerHTML = '';
+
+    const allCatNames = [...new Set([...prev.categories.map(c=>c.name), ...curr.categories.map(c=>c.name)])];
+
+    allCatNames.forEach(name => {
+      const p = prev.categories.find(c=>c.name===name) || {total:0,count:0,subcategories:[]};
+      const c = curr.categories.find(c=>c.name===name) || {total:0,count:0,subcategories:[]};
+      const dv = c.total - p.total;
+      const dc = c.count - p.count;
+      const dvPct = p.total > 0 ? dv/p.total*100 : (c.total > 0 ? 100 : 0);
+
+      const tr = document.createElement('tr');
+      tr.className = 'main-row';
+      tr.innerHTML = `
+        <td class="cat-name" style="font-weight:600">${name}</td>
+        <td class="td-count">${p.count}</td>
+        <td class="td-value">${p.total > 0 ? fmt(p.total) : '—'}</td>
+        <td class="td-count">${c.count}</td>
+        <td class="td-value">${c.total > 0 ? fmt(c.total) : '—'}</td>
+        <td class="td-delta ${cls(dc)}">${sign(dc)}${dc}</td>
+        <td class="td-delta ${cls(dv)}">${sign(dv)}${fmt(dv)} (${sign(dvPct)}${dvPct.toFixed(1)}%)</td>`;
+      cmpBody.appendChild(tr);
+
+      // Subcategories
+      const allSubNames = [...new Set([...(p.subcategories||[]).map(s=>s.name), ...(c.subcategories||[]).map(s=>s.name)])];
+      allSubNames.forEach(sName => {
+        const ps = (p.subcategories||[]).find(s=>s.name===sName) || {total:0,count:0,groups:null};
+        const cs = (c.subcategories||[]).find(s=>s.name===sName) || {total:0,count:0,groups:null};
+        const sdv = cs.total - ps.total;
+        const sdc = cs.count - ps.count;
+        const sdvPct = ps.total > 0 ? sdv/ps.total*100 : (cs.total > 0 ? 100 : 0);
+        const tr2 = document.createElement('tr');
+        tr2.className = 'sub-row';
+        tr2.innerHTML = `
+          <td class="cat-name">${sName}</td>
+          <td class="td-count">${ps.count}</td>
+          <td class="td-value">${ps.total > 0 ? fmt(ps.total) : '—'}</td>
+          <td class="td-count">${cs.count}</td>
+          <td class="td-value">${cs.total > 0 ? fmt(cs.total) : '—'}</td>
+          <td class="td-delta ${cls(sdc)}">${sign(sdc)}${sdc}</td>
+          <td class="td-delta ${cls(sdv)}">${sign(sdv)}${fmt(sdv)} (${sign(sdvPct)}${sdvPct.toFixed(1)}%)</td>`;
+        cmpBody.appendChild(tr2);
+
+        // Groups (Privado / Bancário)
+        const pgr = ps.groups || {};
+        const cgr = cs.groups || {};
+        const allGroupNames = [...new Set([...Object.keys(pgr), ...Object.keys(cgr)])];
+        allGroupNames.forEach(gName => {
+          const pg = pgr[gName] || {total:0,count:0};
+          const cg = cgr[gName] || {total:0,count:0};
+          if (pg.total === 0 && cg.total === 0) return;
+          const gdv = cg.total - pg.total;
+          const gdc = cg.count - pg.count;
+          const gdvPct = pg.total > 0 ? gdv/pg.total*100 : (cg.total > 0 ? 100 : 0);
+          const tr3 = document.createElement('tr');
+          tr3.className = 'group-row';
+          tr3.innerHTML = `
+            <td class="cat-name">${gName}</td>
+            <td class="td-count">${pg.count}</td>
+            <td class="td-value">${pg.total > 0 ? fmt(pg.total) : '—'}</td>
+            <td class="td-count">${cg.count}</td>
+            <td class="td-value">${cg.total > 0 ? fmt(cg.total) : '—'}</td>
+            <td class="td-delta ${cls(gdc)}">${sign(gdc)}${gdc}</td>
+            <td class="td-delta ${cls(gdv)}">${sign(gdv)}${fmt(gdv)} (${sign(gdvPct)}${gdvPct.toFixed(1)}%)</td>`;
+          cmpBody.appendChild(tr3);
+        });
+      });
+    });
+
+    // Total row
+    const tot = document.createElement('tr');
+    tot.className = 'total-row';
+    const tdv  = curr.grandTotal - prev.grandTotal;
+    const tdvP = prev.grandTotal > 0 ? tdv/prev.grandTotal*100 : 0;
+    const tdc  = curr.totalCount - prev.totalCount;
+    tot.innerHTML = `
+      <td class="cat-name">Total</td>
+      <td class="td-count">${prev.totalCount}</td>
+      <td class="td-value">${fmt(prev.grandTotal)}</td>
+      <td class="td-count">${curr.totalCount}</td>
+      <td class="td-value">${fmt(curr.grandTotal)}</td>
+      <td class="td-delta ${cls(tdc)}">${sign(tdc)}${tdc}</td>
+      <td class="td-delta ${cls(tdv)}">${sign(tdv)}${fmt(tdv)} (${sign(tdvP)}${tdvP.toFixed(1)}%)</td>`;
+    cmpBody.appendChild(tot);
+  }
+
+  // ── Render histórico ───────────────────────────────────────────────────────
+  function renderHistory() {
+    const section  = document.getElementById('history-section');
+    const listEl   = document.getElementById('history-list');
+    const countEl  = document.getElementById('history-count');
+    const entries  = loadHistory();
+
+    section.style.display = 'block';
+    countEl.textContent   = entries.length ? `${entries.length} entrada${entries.length!==1?'s':''}` : '';
+
+    if (!entries.length) {
+      listEl.innerHTML = '<div class="empty-history">Nenhum dado salvo ainda. Carregue um arquivo e clique em "Salvar no histórico".</div>';
+      return;
+    }
+
+    listEl.innerHTML = [...entries].reverse().map(e => `
+      <div class="history-item">
+        <div class="hist-date">${dateToLabel(e.date)}</div>
+        <div class="hist-file" title="${e.filename}">${e.filename}</div>
+        <div class="hist-count">${e.totalCount} títulos</div>
+        <div class="hist-total">${fmt(e.grandTotal)}</div>
+        <div class="hist-actions">
+          <button class="btn-sm danger" onclick="deleteEntry('${e.id}')">Remover</button>
+        </div>
+      </div>`).join('');
+  }
+
+  // Inicializar ao carregar a página
+  initDocYearSelect();
+  renderHistory();
+</script>
+</body>
+</html>
